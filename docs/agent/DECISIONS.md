@@ -1,5 +1,13 @@
 # Earth Field decisions
 
+## 2026-12-12 — Textured, physically lit globe
+
+The flat continent polygons are replaced by real imagery: NASA Blue Marble Next Generation (day) and VIIRS Black Marble 2016 city lights, fetched once from NASA GIBS WMS and preprocessed into `assets/earth-day.jpg` (2048×1024, ocean recoloured to a deep blue) and `assets/earth-data.png` (R = city lights keyed as red − 0.6 × blue of the Black Marble, G = ocean mask), embedded like the icons. No clouds: a static cloud layer would look live and isn't.
+
+- Each globe pixel is ray-traced against the same camera as `project()` (eye at z = 12) and mapped back to latitude/longitude through the GSM frame and GMST, so the terminator and night side are exact for the moment shown. Lighting: Lambert-ish day, soft twilight band, city lights on the night side, ocean sun glint, blue limb haze.
+- Aurora (OVATION or the Kp oval) is rasterised to a 1° geographic grid and drawn as surface emission plus limb curtains: green at about 0.004–0.05 Rᴇ above the limb, red above when strong (real altitudes ~100–300 km, exaggerated about 2×). The ionosphere layer is a violet limb glow scaled by TEC, as before.
+- The globe image is cached and only re-rendered when the camera, size, readings or the half-minute change (about 16 ms at 2× DPR); it renders at lower resolution while dragging. The old flat drawing remains as the fallback until the textures load.
+
 ## 2026-11-16 — Live imagery gallery, loaded directly from providers
 
 "Watch it live" shows seven feeds in Sun-to-Earth order: GOES-19 SUVI 195/304 Å, SDO HMI continuum, SOHO LASCO C3/C2, WSA–Enlil (model), OVATION north/south maps (model), GOES-19 GeoColor full disk and NASA EPIC. Each card is labelled Observed or Model, with instrument, frame time and credit. All are public NOAA/NASA/ESA products used with credit.

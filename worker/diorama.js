@@ -17,7 +17,7 @@ function logMap(p){const r=vlen(p);if(!r)return p;return vscale(p,logRadius(r)/r
 function bezier(a,b,c,d,t){const u=1-t;return[0,1,2].map(i=>u*u*u*a[i]+3*u*u*t*b[i]+3*u*t*t*c[i]+t*t*t*d[i]);}
 class EarthDiorama {
  constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d');this.yaw=-.22;this.pitch=.2;this.zoom=1;this.layers={wind:true,field:true,atmosphere:true,particles:true,labels:true};this.values={};this.time=Date.now();this.aurora=null;this.geom=null;this.summary={};this.motion=0;this.drag=null;this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;this.last=0;this.stars=Array.from({length:260},(_,i)=>({x:this.rand(i*3),y:this.rand(i*3+1),r:.25+this.rand(i*3+2)**2*1.5,p:this.rand(i+999)*6.3}));
-  new ResizeObserver(()=>this.resize()).observe(canvas);canvas.addEventListener('pointerdown',e=>{this.drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!this.drag)return;this.yaw+=(e.clientX-this.drag[0])*.006;this.pitch=Math.max(-1.2,Math.min(1.2,this.pitch+(e.clientY-this.drag[1])*.005));this.drag=[e.clientX,e.clientY];});canvas.addEventListener('pointerup',()=>this.drag=null);canvas.addEventListener('pointercancel',()=>this.drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom=Math.max(.6,Math.min(2.4,this.zoom-e.deltaY*.0009));},{passive:false});this.resize();this.build();this.animate=this.animate.bind(this);requestAnimationFrame(this.animate);}
+  new ResizeObserver(()=>this.resize()).observe(canvas);canvas.addEventListener('pointerdown',e=>{this.drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!this.drag)return;this.yaw+=(e.clientX-this.drag[0])*.006;this.pitch=Math.max(-1.2,Math.min(1.2,this.pitch+(e.clientY-this.drag[1])*.005));this.drag=[e.clientX,e.clientY];});canvas.addEventListener('pointerup',()=>this.drag=null);canvas.addEventListener('pointercancel',()=>this.drag=null);canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom=Math.max(.6,Math.min(2.4,this.zoom-e.deltaY*.0009));},{passive:false});this.resize();this.loadTextures();this.build();this.animate=this.animate.bind(this);requestAnimationFrame(this.animate);}
  rand(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
  resize(){const r=this.canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);this.w=r.width;this.h=r.height;this.canvas.width=Math.round(r.width*d);this.canvas.height=Math.round(r.height*d);this.ctx.setTransform(d,0,0,d,0,0);}
  update(values,time,location,aurora){this.values=values||{};this.time=time;this.location=location;this.aurora=aurora||null;this.build();return this.summary;}
@@ -46,6 +46,12 @@ class EarthDiorama {
   if(this.aurora&&Array.isArray(this.aurora.points)){const p=this.aurora.points;for(let i=0;i+2<p.length;i+=3){const q=geo(p[i+1],p[i],1.016);g.aurora.push([q[0],q[1],q[2],p[i+2]/100]);}g.auroraSource='ovation';}
   else if(v.kp!=null){for(let mlt=0;mlt<24;mlt+=.15){const[eq,pol]=kpOval(v.kp,mlt),phi=(mlt-12)/24*Math.PI*2,night=(1-Math.cos(phi))/2;for(let lat=eq;lat<=pol;lat+=.7){const f=Math.sin(Math.PI*(lat-eq)/(pol-eq||1)),val=f*(.2+.8*night)*Math.min(1,(v.kp+1.5)/8)*.55;for(const h of[1,-1]){const q=mag((90-lat)*Math.PI/180,phi,1.016,h);g.aurora.push([q[0],q[1],q[2],val]);}}}g.auroraSource='kp';}
   else g.auroraSource=null;
+  // The same aurora on a 1° geographic grid (row 0 = 89.5° N, column 0 = 179.5° W) for the textured globe.
+  const AG=new Float32Array(64800);let amax=0;
+  if(g.auroraSource==='ovation'){const p=this.aurora.points;for(let i=0;i+2<p.length;i+=3){const row=Math.max(0,Math.min(179,Math.floor(90-p[i+1]))),col=((Math.floor(p[i]+180)%360)+360)%360;AG[row*360+col]=Math.max(AG[row*360+col],p[i+2]/100);}}
+  else if(g.auroraSource==='kp'){for(let row=0;row<180;row++){const lat=89.5-row;if(Math.abs(lat)<30)continue;for(let col=0;col<360;col++){const q=geo(lat,col-179.5,1),ml=Math.asin(Math.max(-1,Math.min(1,vdot(q,mz))))*180/Math.PI,phi=Math.atan2(vdot(q,my),vdot(q,mx)),mlt=((phi/(2*Math.PI))*24+36)%24,[eq,pol]=kpOval(v.kp,mlt),al=Math.abs(ml);if(al<eq||al>pol)continue;AG[row*360+col]=Math.sin(Math.PI*(al-eq)/(pol-eq||1))*(.2+.8*(1-Math.cos(phi))/2)*Math.min(1,(v.kp+1.5)/8)*.55;}}}
+  if(g.auroraSource){const B=new Float32Array(64800);for(let row=1;row<179;row++)for(let col=0;col<360;col++){let t=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)t+=AG[(row+dr)*360+(col+dc+360)%360];B[row*360+col]=(AG[row*360+col]*2+t)/11;}for(let i=0;i<64800;i++)if(B[i]>amax)amax=B[i];g.auroraGrid=B;}
+  g.auroraMax=amax;this.gen=(this.gen||0)+1;
   for(const poly of LAND){const pts=[];for(let i=0;i<poly.length;i+=2){const n=(i+2)%poly.length;for(let k=0;k<5;k++){const f=k/5;pts.push(geo(poly[i+1]*(1-f)+poly[n+1]*f,poly[i]*(1-f)+poly[n]*f,1));}}g.land.push(pts);}
   for(let lat=-60;lat<=60;lat+=30){const pts=[];for(let lon=-180;lon<=180;lon+=4)pts.push(geo(lat,lon,1));g.grat.push(pts);}
   g.axis=[geo(-90,0,1.32),geo(90,0,1.32)];g.dipole=[vscale(mz,-1.38),vscale(mz,1.38)];
@@ -84,7 +90,45 @@ class EarthDiorama {
  wind(){if(!this.layers.wind)return;const v=this.values,speed=v.speed;if(speed==null||!this.geom)return;const c=this.ctx,count=Math.round(80+Math.min(v.density??3,25)*6),rate=speed/400*.045;c.save();c.globalCompositeOperation='lighter';c.lineCap='round';
   const at=(x,rho0,phi)=>{const xs=this.shockX(rho0);let rho=rho0,hot=0;if(x>xs){const target=Math.max(rho0,this.mpRho(x)+.07),b=Math.min(1,(x-xs)/.35);rho=rho0+(target-rho0)*b;hot=b;}return[[x,rho*Math.cos(phi),rho*Math.sin(phi)],hot];};
   for(let i=0;i<count;i++){const rho0=Math.sqrt(this.rand(i*2+1))*3.7,phi=this.rand(i+150)*Math.PI*2,x=-5.6+((this.rand(i*2)+this.motion*rate)%1)*10.4,len=.08+speed/5000;const[a,hot]=at(x,rho0,phi),[b]=at(x-len,rho0,phi);if(vlen(a)<1.12)continue;const qa=this.project(a),qb=this.project(b),al=(.22+this.rand(i+56)*.45)*(hot?.85:1),col=hot?'255,150,95':'255,205,135';const gr=c.createLinearGradient(qb.x,qb.y,qa.x,qa.y);gr.addColorStop(0,'rgba('+col+',0)');gr.addColorStop(1,'rgba('+col+','+al.toFixed(2)+')');c.strokeStyle=gr;c.lineWidth=1+this.rand(i+77)*.7;c.beginPath();c.moveTo(qb.x,qb.y);c.lineTo(qa.x,qa.y);c.stroke();}c.restore();}
- planet(){const c=this.ctx,g=this.geom,p=this.project([0,0,0]),r=this.scale*p.k,sp=this.project([-1,0,0]);let dx=sp.x-p.x,dy=sp.y-p.y;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
+ // ---------- textured Earth ----------
+ // NASA Blue Marble Next Generation (day) and VIIRS Black Marble city lights, via NASA GIBS, plus an
+ // ocean mask, served by this site. Each Earth pixel is ray-traced against the scene camera and mapped
+ // back to latitude/longitude through the real GSM frame and Earth rotation, so the terminator, the
+ // night side and the aurora sit where they are now.
+ loadTextures(){const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;});
+  Promise.all([load('/earth-day.jpg'),load('/earth-data.png')]).then(([a,b])=>{const lv=[];for(const W of[2048,1024]){const H=W/2,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(a,0,0,W,H);const day=x.getImageData(0,0,W,H).data;x.clearRect(0,0,W,H);x.drawImage(b,0,0,W,H);lv.push({W,H,day,dat:x.getImageData(0,0,W,H).data});}this.tex=lv;this.globeKey='';}).catch(()=>{this.tex=null;});}
+ renderGlobe(S,Rp,ext){const cv=this.gcv||(this.gcv=document.createElement('canvas'));if(cv.width!==S){cv.width=S;cv.height=S;}const x=cv.getContext('2d'),img=x.createImageData(S,S),o=img.data,F=this.F,g=this.geom,v=this.values;
+  const cy=Math.cos(this.yaw),sy=Math.sin(this.yaw),cp=Math.cos(this.pitch),sp=Math.sin(this.pitch),ct=Math.cos(F.theta),st=Math.sin(F.theta);
+  const toScene=(a,b,z)=>{const zz=-b*sp+z*cp;return[a*cy-zz*sy,b*cp+z*sp,a*sy+zz*cy];};
+  const toFixed=q=>{const gx=-q[0],gy=q[2],gz=q[1],e0=gx*F.X[0]+gy*F.Y[0]+gz*F.Z[0],e1=gx*F.X[1]+gy*F.Y[1]+gz*F.Z[1],e2=gx*F.X[2]+gy*F.Y[2]+gz*F.Z[2];return[e0*ct+e1*st,-e0*st+e1*ct,e2];};
+  const A=toFixed(toScene(1,0,0)),B=toFixed(toScene(0,1,0)),C=toFixed(toScene(0,0,1)),sun=[-cy,-sy*sp,sy*cp],hl=vnorm([sun[0],sun[1],sun[2]+1]);
+  const lev=this.tex[Rp*2*Math.PI>1300?0:1],W=lev.W,H=lev.H,day=lev.day,dat=lev.dat,PI=Math.PI,iW=W/(2*PI),iH=H/PI;
+  const ag=g.auroraGrid,aOn=this.layers.field&&g.auroraMax>0,ioA=this.layers.atmosphere?(v.tec==null?.1:Math.min(.6,.16+v.tec/45)):0;
+  const sm=(e0,e1,t)=>{t=(t-e0)/(e1-e0);t=t<0?0:t>1?1:t;return t*t*(3-2*t);};
+  const aur=(lat,lon)=>{const fr=89.5-lat*180/PI,fc=lon*180/PI+179.5;let r0=Math.floor(fr),c0=Math.floor(fc);const wr=fr-r0,wc=fc-c0;if(r0<0||r0>178)return 0;const c1=(c0+1+360)%360;c0=(c0+360)%360;return(ag[r0*360+c0]*(1-wc)+ag[r0*360+c1]*wc)*(1-wr)+(ag[r0*360+360+c0]*(1-wc)+ag[r0*360+360+c1]*wc)*wr;};
+  for(let j=0;j<S;j++){const Y=-(j+.5-S/2)/Rp;for(let i=0;i<S;i++){const X=(i+.5-S/2)/Rp,d2=X*X+Y*Y;if(d2>ext*ext)continue;const q=(j*S+i)*4,a=d2+144,disc=82944-572*a;
+   if(disc>=0){// on the planet: intersect the camera ray (eye at z = 12, as in project) with the unit sphere
+    const t=(288-Math.sqrt(disc))/(2*a),nx=t*X,ny=t*Y,nz=12-12*t,mu=nx*sun[0]+ny*sun[1]+nz*sun[2];
+    const fx=nx*A[0]+ny*B[0]+nz*C[0],fy=nx*A[1]+ny*B[1]+nz*C[1],fz=nx*A[2]+ny*B[2]+nz*C[2],lat=Math.asin(fz>1?1:fz<-1?-1:fz),lon=Math.atan2(fy,fx);
+    let tx=((lon+PI)*iW)|0,ty=((PI/2-lat)*iH)|0;if(tx>=W)tx=W-1;if(ty>=H)ty=H-1;const k=(ty*W+tx)*4;
+    const lit=mu>0?Math.pow(mu,.7)*1.4:0,dayf=sm(-.1,.1,mu),amb=.035;let r=day[k]*(amb+lit),gg=day[k+1]*(amb+lit),b=day[k+2]*(amb+lit);
+    const tw=mu>-.12&&mu<.16?1-Math.abs(mu-.02)/.14:0;if(tw>0){r+=tw*day[k]*.14+tw*7;gg+=tw*day[k+1]*.04+tw*2;}
+    const L=dat[k];if(L>0){const nf=(1-dayf)*(1-dayf),e=L*nf*1.05;r+=e;gg+=e*.76;b+=e*.46;}
+    const oc=dat[k+1];if(oc>8&&mu>0){const ol=oc/255*lit;r+=ol*4;gg+=ol*18;b+=ol*36;const hd=nx*hl[0]+ny*hl[1]+nz*hl[2];if(hd>.85){const gl=(Math.pow(hd,600)*.55+Math.pow(hd,40)*.07)*oc;r+=gl;gg+=gl*.95;b+=gl*.86;}}
+    const rim=1-nz,hz=rim*rim*(.4+rim)*.55*(.06+.94*sm(-.3,.3,mu));r=r*(1-hz)+hz*92;gg=gg*(1-hz)+hz*160;b=b*(1-hz)+hz*255;
+    if(aOn&&(fz>.45||fz<-.45)){const av=aur(lat,lon);if(av>.005){const w=Math.min(1,av*2.4)*(.3+.7*(1-dayf));r+=w*45;gg+=w*255;b+=w*140;if(av>.3){const rr=(av-.3)*1.3*(1-dayf);r+=rr*210;b+=rr*90;}}}
+    o[q]=r;o[q+1]=gg;o[q+2]=b;o[q+3]=255;}
+   else{// beyond the limb: the atmosphere seen edge-on, the ionosphere and auroral curtains above it
+    const d=Math.sqrt(d2)*.9965,h=Math.max(0,d-1),lx=X/d,ly=Y/d,mu=lx*sun[0]+ly*sun[1],lit=sm(-.32,.22,mu);
+    let wa=Math.exp(-h/.02)*.9*(.05+.95*lit),tr=1-sm(.0,.3,Math.abs(mu+.04)),R=95*wa*(1-tr*.6)+255*wa*tr*.6,G=165*wa*(1-tr*.6)+140*wa*tr*.6,Bl=255*wa*(1-tr*.6)+90*wa*tr*.6,Al=wa;
+    if(ioA){const e=ioA*Math.exp(-(((h-.05)/.024)**2))*(.3+.7*lit)*.42;R+=185*e;G+=161*e;Bl+=255*e;Al+=e;}
+    if(aOn&&h<.08){const fx=lx*A[0]+ly*B[0],fy=lx*A[1]+ly*B[1],fz=lx*A[2]+ly*B[2];if(fz>.45||fz<-.45){const av=aur(Math.asin(fz>1?1:fz<-1?-1:fz),Math.atan2(fy,fx));if(av>.005){const s=Math.min(1,av*2.6),gr=s*sm(.004,.014,h)*(1-sm(.03,.05,h))*.95,rd=s*(av>.12?1:av/.12)*sm(.03,.045,h)*(1-sm(.055,.08,h))*.55;R+=60*gr+230*rd;G+=255*gr+60*rd;Bl+=150*gr+110*rd;Al+=gr+rd;}}}
+    if(Al>.002){o[q]=R/Al;o[q+1]=G/Al;o[q+2]=Bl/Al;o[q+3]=Math.min(1,Al)*255;}}}}
+  x.putImageData(img,0,0);}
+ planet(){if(!this.tex)return this.planetFlat();const c=this.ctx,g=this.geom,p=this.project([0,0,0]),r=this.scale*p.k,dpr=Math.min(devicePixelRatio||1,2),res=Math.min(dpr,(this.drag?160:300)/r),Rp=r*res,ext=1.1,S=Math.ceil(2*ext*Rp);
+  const key=[S,this.yaw.toFixed(4),this.pitch.toFixed(4),this.gen,Math.round(this.time/30000),this.layers.field,this.layers.atmosphere].join('|');if(key!==this.globeKey){this.globeKey=key;this.renderGlobe(S,Rp,ext);}
+  const size=S/res;c.drawImage(this.gcv,p.x-size/2,p.y-size/2,size,size);this.overlays(p);}
+ planetFlat(){const c=this.ctx,g=this.geom,p=this.project([0,0,0]),r=this.scale*p.k,sp=this.project([-1,0,0]);let dx=sp.x-p.x,dy=sp.y-p.y;const dl=Math.hypot(dx,dy)||1;dx/=dl;dy/=dl;
   const halo=c.createRadialGradient(p.x,p.y,r*.95,p.x,p.y,r*1.45);halo.addColorStop(0,'#4fc3ff38');halo.addColorStop(.3,'#3a9cff12');halo.addColorStop(1,'#277ed300');c.fillStyle=halo;c.beginPath();c.arc(p.x,p.y,r*1.45,0,Math.PI*2);c.fill();
   const ocean=c.createRadialGradient(p.x+dx*r*.45,p.y+dy*r*.45-r*.2,r*.05,p.x,p.y,r*1.1);ocean.addColorStop(0,'#3b9fc4');ocean.addColorStop(.5,'#16507a');ocean.addColorStop(1,'#061524');c.fillStyle=ocean;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fill();c.save();c.beginPath();c.arc(p.x,p.y,r-.5,0,Math.PI*2);c.clip();
   const lg=c.createLinearGradient(p.x-r,p.y-r,p.x+r,p.y+r);lg.addColorStop(0,'#6fbf95');lg.addColorStop(1,'#2c6d5a');c.fillStyle=lg;c.strokeStyle='#a8f0d540';c.lineWidth=.7;
@@ -98,7 +142,8 @@ class EarthDiorama {
   if(this.layers.atmosphere){const tec=this.values.tec,a=tec==null?.1:Math.min(.6,.16+tec/45),io=c.createLinearGradient(p.x+dx*r*1.2,p.y+dy*r*1.2,p.x-dx*r*1.2,p.y-dy*r*1.2);io.addColorStop(0,'rgba(185,161,255,'+a.toFixed(3)+')');io.addColorStop(1,'rgba(185,161,255,'+(a*.18).toFixed(3)+')');c.strokeStyle=io;c.lineWidth=r*.045;c.beginPath();c.arc(p.x,p.y,r*1.06,0,Math.PI*2);c.stroke();}
   if(this.layers.field&&g.aurora.length){// Brightness follows the model value (OVATION probability, 0–100%) so a 10% oval stays faint.
 const s=Math.max(1.2,r*.018);for(const a of g.aurora){if(a[3]<=0)continue;const q=this.project(a);if(q.z<-.02)continue;const al=Math.min(1,a[3]*2.2)*(.25+.75*Math.min(1,Math.max(0,q.z)));c.fillStyle='rgba(80,255,165,'+(al*.05).toFixed(3)+')';c.fillRect(q.x-s*1.4,q.y-s*1.4,s*2.8,s*2.8);c.fillStyle='rgba(140,255,195,'+(al*.3).toFixed(3)+')';c.fillRect(q.x-s/2,q.y-s/2,s,s);if(a[3]>.35){c.fillStyle='rgba(255,110,200,'+((a[3]-.35)*.3).toFixed(3)+')';c.fillRect(q.x-s,q.y-s*2,s*2,s*1.2);}}}
-  c.restore();
+  c.restore();this.overlays(p);}
+ overlays(p){const c=this.ctx,g=this.geom;
   this.ctx.setLineDash([3,4]);this.path(g.dipole,'#86f0d0',1,.5,null);this.ctx.setLineDash([]);this.path(g.axis,'#e6eef7',.8,.35,null);
   if(g.obs){const q=this.project(g.obs),pulse=this.reduced?0:(this.motion*.8)%1;c.globalAlpha=q.z<0?.3:1;c.fillStyle='#fff6dc';c.beginPath();c.arc(q.x,q.y,3.2,0,Math.PI*2);c.fill();c.strokeStyle='#ffd27a';c.lineWidth=1.2;c.beginPath();c.arc(q.x,q.y,7,0,Math.PI*2);c.stroke();if(q.z>0){c.globalAlpha=1-pulse;c.beginPath();c.arc(q.x,q.y,7+pulse*14,0,Math.PI*2);c.stroke();}c.globalAlpha=1;}}
  markers(){const c=this.ctx,g=this.geom;this.path(g.geoRing,'#9eb7dd',.7,.2,null);
